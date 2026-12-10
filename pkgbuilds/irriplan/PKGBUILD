@@ -1,0 +1,54 @@
+# Maintainer: echeveria <https://github.com/echeveria>
+pkgname=irriplan
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Plan garden irrigation: yard, plants, sprinklers and drip lines, with live coverage'
+arch=('any')
+url='https://github.com/echeveria/irriplan'
+license=('GPL-3.0-only')
+# Node runs the TypeScript sources directly and stores data with node:sqlite.
+depends=('nodejs>=23.6' 'curl' 'xdg-utils' 'libnotify')
+makedepends=('npm')
+optdepends=('omarchy: opens Irriplan in its own web app window')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('784c8bb9c3e3910add7f7290b4177f0144c8f2809f5bc661fb22f7fc3a88ca20')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  # dependencies come from package-lock.json, with its integrity hashes
+  export npm_config_cache="$srcdir/npm-cache"
+  npm ci --no-audit --no-fund
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  npm run build
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  npm test
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  # only what the server needs at run time
+  export npm_config_cache="$srcdir/npm-cache"
+  rm -rf node_modules
+  npm ci --omit=dev --workspace @irriplan/server --no-audit --no-fund
+
+  local app="$pkgdir/usr/lib/$pkgname"
+  install -d "$app/core" "$app/server" "$app/web"
+  cp -a package.json node_modules "$app/"
+  cp -a core/package.json core/src "$app/core/"
+  cp -a server/package.json server/src "$app/server/"
+  cp -a web/package.json web/dist "$app/web/"
+  # the libraries' own tests and fixtures are not needed to run
+  find "$app/node_modules" -type d \( -name test -o -name tests -o -name __tests__ \) -prune -exec rm -rf {} +
+
+  install -Dm755 desktop/irriplan "$pkgdir/usr/bin/irriplan"
+  install -Dm644 desktop/irriplan.service "$pkgdir/usr/lib/systemd/user/irriplan.service"
+  install -Dm644 desktop/irriplan.desktop "$pkgdir/usr/share/applications/irriplan.desktop"
+  install -Dm644 desktop/irriplan.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/irriplan.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
